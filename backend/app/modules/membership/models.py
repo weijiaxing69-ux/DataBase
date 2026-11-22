@@ -21,7 +21,8 @@ TABLE_NAMES = frozenset(
         "sys_account_station", "sys_account_fleet", "promotion_station", "sys_session",
         "wallet_transaction", "fleet_quota_adjustment", "service_feedback",
         "wallet_balance_refund_request", "membership_service_appeal",
-        "membership_service_appeal_event",
+        "membership_service_appeal_event", "membership_real_name_verification_event",
+        "membership_registration_reward_rule",
     }
 )
 

@@ -59,6 +59,14 @@ class VerifyUserRequest(APIModel):
     real_name_status: str = Field(pattern="^(verified|rejected)$")
     note: str = Field(min_length=1, max_length=500)
 
+    @field_validator("note")
+    @classmethod
+    def require_nonblank_note(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("审核说明不能为空")
+        return normalized
+
 
 class VehicleQuery(PageQuery):
     user_id: int | None = None

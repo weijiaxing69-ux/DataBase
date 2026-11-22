@@ -123,6 +123,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .status-processing { color: #2866b1; background: #eaf3ff; }
 .status-completed, .status-resolved { color: #207450; background: #e8f7ef; }
 .status-rejected { color: #a13b45; background: #fff0f1; }
+.verification-lookup { display: flex; gap: 12px; align-items: center; padding: 0 20px 16px; max-width: 420px; color: #556; font-size: 13px; }
+.verification-lookup input { max-width: 220px; }
 .appeal-detail { margin-top: 17px; }
 .appeal-description { color: #59667a; font-size: 11px; line-height: 1.8; white-space: pre-wrap; }
 .appeal-timeline { display: grid; gap: 0; margin: 18px 0 4px; }

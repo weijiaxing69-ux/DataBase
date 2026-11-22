@@ -15,6 +15,7 @@ const navigation = [
   { label: '余额退款', to: '/membership/wallet/refund-requests', roles: ['vehicle_owner', 'customer_service', 'platform_admin'] },
   { label: '服务评价', to: '/membership/feedbacks', roles: ['vehicle_owner', 'customer_service', 'platform_admin'] },
   { label: '服务申诉', to: '/membership/appeals', roles: ['vehicle_owner', 'customer_service', 'platform_admin'] },
+  { label: '实名审核', to: '/membership/verifications', roles: ['customer_service', 'platform_admin'] },
   { label: '车队管理', to: '/membership/fleets', roles: ['platform_admin', 'fleet_admin'] },
   { label: '车队卡', to: '/membership/fleet-cards', roles: ['platform_admin', 'fleet_admin'] },
   { label: '车辆授权与额度', to: '/membership/fleet-authorizations', roles: ['platform_admin', 'fleet_admin'] },

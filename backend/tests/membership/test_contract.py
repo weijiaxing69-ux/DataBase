@@ -45,6 +45,7 @@ def test_membership_api_paths_match_v14_contract():
         ("get", "/api/v1/membership/appeals"),
         ("get", "/api/v1/membership/appeals/{appeal_id}"),
         ("post", "/api/v1/membership/appeals/{appeal_id}/actions"),
+        ("get", "/api/v1/membership/users/{user_id}/verifications"),
     }
     assert expected <= actual
     assert actual == expected | extensions
@@ -57,10 +58,13 @@ def test_frontend_routes_match_v14_page_list():
     source = (PROJECT_ROOT / "frontend" / "member4" / "src" / "router.js").read_text(encoding="utf-8")
     declared = re.findall(r"\{ path: '([^']+)', name:", source)
     actual = {path if path.startswith("/") else f"/{path}" for path in declared}
-    extensions = {"/membership/wallet/refund-requests", "/membership/appeals"}
+    extensions = {
+        "/membership/wallet/refund-requests", "/membership/appeals",
+        "/membership/verifications",
+    }
     assert expected <= actual
     assert actual == expected | extensions
-    assert len(actual) == 16
+    assert len(actual) == 17
 
 
 def test_public_health_and_authenticated_route_response():
@@ -121,6 +125,10 @@ def test_member4_self_service_migration_contains_refund_and_appeal_ledgers():
     assert "CREATE TABLE IF NOT EXISTS membership_service_appeal" in migration
     assert "CREATE TABLE IF NOT EXISTS membership_service_appeal_event" in migration
     assert "FOREIGN KEY (order_id) REFERENCES charging_order (order_id)" in migration
+    follow_up = (PROJECT_ROOT / "database" / "migrations" / "20261122_member4_verification_and_registration_reward.sql").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS membership_real_name_verification_event" in follow_up
+    assert "CREATE TABLE IF NOT EXISTS membership_registration_reward_rule" in follow_up
+    assert "registration_welcome_reward_v1" in follow_up
 
 
 def test_wallet_and_coupon_helpers_do_not_commit_or_start_transactions():

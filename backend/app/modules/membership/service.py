@@ -259,8 +259,10 @@ def register_user(db: Session, *, actor: Actor | None, request: RegisterUserRequ
                 raise RuntimeError("vehicle_owner role is missing from the fixed role registry")
             run(db, "INSERT INTO sys_account_role (account_id, role_id) VALUES (:account_id, :role_id)",
                 {"account_id": account_id, "role_id": role["role_id"]})
+            welcome_coupon = _issue_registration_welcome_coupon(db, user_id=user_id, now=now)
             row = one(db, "SELECT * FROM app_user WHERE user_id = :user_id", {"user_id": user_id})
             result = _user_detail(row)
+            result["welcome_coupon"] = welcome_coupon
     except IntegrityError as exc:
         raise conflict("duplicate_user", "登录名或手机号已被注册") from exc
     return result
@@ -311,10 +313,45 @@ def verify_user(db: Session, *, actor: Actor, user_id: int, request: VerifyUserR
         row = one(db, "SELECT * FROM app_user WHERE user_id = :user_id FOR UPDATE", {"user_id": user_id})
         if row is None:
             raise not_found("user_not_found", "车主档案不存在")
+        now = utc_now_naive()
+        note = request.note.strip()
         run(db, "UPDATE app_user SET real_name_status = :status WHERE user_id = :user_id",
             {"status": request.real_name_status, "user_id": user_id})
+        verification_event_id = inserted_id(run(
+            db,
+            """INSERT INTO membership_real_name_verification_event
+                (user_id, reviewer_account_id, previous_status, reviewed_status, note, reviewed_at)
+                VALUES (:user_id, :reviewer, :previous_status, :reviewed_status, :note, :reviewed_at)""",
+            {"user_id": user_id, "reviewer": actor.account_id,
+             "previous_status": row["real_name_status"], "reviewed_status": request.real_name_status,
+             "note": note, "reviewed_at": now},
+        ))
         updated = one(db, "SELECT * FROM app_user WHERE user_id = :user_id", {"user_id": user_id})
-        return _user_detail(updated)
+        result = _user_detail(updated)
+        result["verification_event_id"] = verification_event_id
+        result["verification_note"] = note
+        return result
+
+
+def list_user_verification_events(db: Session, *, actor: Actor, user_id: int) -> dict:
+    if actor.user_id == user_id and "vehicle_owner" in actor.roles:
+        require_permission(actor, "membership.profile.read")
+    else:
+        require_permission(actor, "membership.user.verify")
+    if one(db, "SELECT user_id FROM app_user WHERE user_id=:user_id", {"user_id": user_id}) is None:
+        raise not_found("user_not_found", "车主档案不存在")
+    items = many(
+        db,
+        """SELECT e.verification_event_id, e.user_id, e.reviewer_account_id,
+                          a.username AS reviewer_username, e.previous_status,
+                          e.reviewed_status, e.note, e.reviewed_at
+             FROM membership_real_name_verification_event AS e
+             JOIN sys_account AS a ON a.account_id=e.reviewer_account_id
+            WHERE e.user_id=:user_id
+            ORDER BY e.reviewed_at DESC, e.verification_event_id DESC""",
+        {"user_id": user_id},
+    )
+    return {"items": items, "total": len(items)}
 
 
 def _vehicle_access_predicate(actor: Actor, alias: str = "v") -> tuple[str, dict[str, object]]:
@@ -451,6 +488,43 @@ def _coupon_proc(db: Session, promotion_id: int, user_id: int, quantity: int, no
         cursor.close()
 
 
+def _issue_registration_welcome_coupon(db: Session, *, user_id: int, now: datetime) -> dict | None:
+    rule = one(
+        db,
+        """SELECT r.promotion_id, r.coupon_quantity
+             FROM membership_registration_reward_rule AS r
+             JOIN promotion AS p ON p.promotion_id=r.promotion_id
+            WHERE r.rule_code='new_member_welcome' AND r.is_active=1
+              AND p.status='active' AND p.valid_from<=:now AND p.valid_until>:now
+            FOR UPDATE""",
+        {"now": now},
+    )
+    if rule is None:
+        return None
+
+    existing = one(
+        db,
+        """SELECT * FROM user_coupon
+            WHERE promotion_id=:promotion_id AND user_id=:user_id
+            ORDER BY coupon_id DESC LIMIT 1 FOR UPDATE""",
+        {"promotion_id": rule["promotion_id"], "user_id": user_id},
+    )
+    if existing is not None:
+        return _coupon_detail(existing)
+
+    _coupon_proc(db, int(rule["promotion_id"]), user_id, int(rule["coupon_quantity"]), now)
+    coupon = one(
+        db,
+        """SELECT * FROM user_coupon
+            WHERE promotion_id=:promotion_id AND user_id=:user_id
+            ORDER BY coupon_id DESC LIMIT 1 FOR UPDATE""",
+        {"promotion_id": rule["promotion_id"], "user_id": user_id},
+    )
+    if coupon is None:
+        raise RuntimeError("welcome coupon procedure returned without inserting a coupon")
+    return _coupon_detail(coupon)
+
+
 def _promotion_detail(row: dict) -> dict:
     return {
         "promotion_id": int(row["promotion_id"]),
@@ -484,7 +558,10 @@ def list_promotions(db: Session, *, actor: Actor, query: PromotionQuery) -> dict
     filters = ["1=1"]
     params: dict[str, object] = {}
     if owner_view:
-        filters.extend(["p.status = 'active'", "p.valid_from <= UTC_TIMESTAMP(3)", "p.valid_until > UTC_TIMESTAMP(3)"])
+        filters.extend([
+            "p.status = 'active'", "p.valid_from <= UTC_TIMESTAMP(3)", "p.valid_until > UTC_TIMESTAMP(3)",
+            "NOT EXISTS (SELECT 1 FROM membership_registration_reward_rule AS rr WHERE rr.promotion_id=p.promotion_id)",
+        ])
     elif query.status:
         filters.append("p.status = :status")
         params["status"] = query.status

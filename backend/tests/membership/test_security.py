@@ -24,6 +24,7 @@ from app.modules.membership.schemas import (
     RegisterUserRequest,
     ReviewWalletBalanceRefundRequest,
     TopupRequest,
+    VerifyUserRequest,
     WalletBalanceRefundQuery,
     WalletBalanceRefundRequest,
 )
@@ -89,6 +90,8 @@ def test_wallet_refund_and_appeal_schemas_require_valid_idempotency_keys():
     assert appeal.order_id is None
     with pytest.raises(ValueError):
         WalletBalanceRefundRequest(amount=Decimal("-1"), reason="退钱", request_key="short")
+    with pytest.raises(ValueError):
+        VerifyUserRequest(real_name_status="rejected", note="   ")
 
 
 def test_datetime_conversion_always_stores_utc_without_timezone_marker():

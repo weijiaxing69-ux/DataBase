@@ -95,6 +95,11 @@ def verify_user(user_id: int, request: VerifyUserRequest, db: Session = Depends(
     return service.verify_user(db, actor=actor, user_id=user_id, request=request)
 
 
+@router.get("/membership/users/{user_id}/verifications", tags=["membership"])
+def list_user_verification_events(user_id: int, db: Session = Depends(get_db), actor: Actor = Depends(get_current_actor)):
+    return service.list_user_verification_events(db, actor=actor, user_id=user_id)
+
+
 @router.get("/membership/vehicles", tags=["membership"])
 def list_vehicles(query: VehicleQuery = Depends(), db: Session = Depends(get_db), actor: Actor = Depends(get_current_actor)):
     return service.list_vehicles(db, actor=actor, query=query)
